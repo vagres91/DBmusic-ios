@@ -1,6 +1,6 @@
 # DB Music (iPhone)
 
-The SwiftUI music player for iPhone (iOS 17+, portrait). See the main [README](../README.md) for how to install and use it.
+The SwiftUI music player for iPhone (iOS 17+, portrait). See the [README](../README.md) for how to install and use it.
 
 ## Build
 ```bash
