@@ -5,7 +5,7 @@ The SwiftUI music player for iPhone (iOS 17+, portrait). See the [README](../REA
 ## Build
 ```bash
 brew install xcodegen
-cd ios && xcodegen generate && open DotBase.xcodeproj
+cd ios && xcodegen generate && open DBMusic.xcodeproj
 ```
 In Xcode, pick your Apple ID under Signing & Capabilities → Team, connect your phone and press Run.
 Or run the *iOS IPA* workflow in GitHub Actions and download the unsigned IPA from Artifacts.

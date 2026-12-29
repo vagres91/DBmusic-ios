@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct DotBaseApp: App {
+struct DBMusicApp: App {
     @StateObject private var library = Library.shared
     @StateObject private var player = Player.shared
     @Environment(\.scenePhase) private var phase

@@ -42,7 +42,7 @@ final class Library: ObservableObject {
         docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
         importDir = docs.appendingPathComponent("Music", isDirectory: true)
         let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DotBase", isDirectory: true)
+            .appendingPathComponent("DotBase", isDirectory: true)   // kept: the library you already have lives here
         dataDir = support
         artDir = support.appendingPathComponent("art", isDirectory: true)
         try? fm.createDirectory(at: importDir, withIntermediateDirectories: true)
