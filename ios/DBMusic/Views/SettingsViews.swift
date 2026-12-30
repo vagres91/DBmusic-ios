@@ -1,79 +1,58 @@
 import SwiftUI
 import AVKit
 
-// MARK: - Settings (gear on Home)
+// MARK: - Settings (the Settings button at the bottom of the Profile page)
 
 struct SettingsView: View {
     @EnvironmentObject var player: Player
     @EnvironmentObject var lib: Library
-    @Environment(\.dismiss) private var dismiss
     @AppStorage("theme") private var theme = AppTheme.dark.rawValue
     @AppStorage("keepAwake") private var keepAwake = true
-    @ObservedObject private var link = ComputerLink.shared
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section("Appearance") {
-                    Picker("Appearance", selection: $theme) {
-                        ForEach(AppTheme.allCases) { Text($0.rawValue).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Theme.panel)
+        List {
+            Section("Appearance") {
+                Picker("Appearance", selection: $theme) {
+                    ForEach(AppTheme.allCases) { Text($0.rawValue).tag($0.rawValue) }
                 }
-                Section("Playback") {
-                    NavigationLink { SoundPanel() } label: {
-                        row("slider.vertical.3", "Equalizer", player.eq.on ? player.eq.preset : "Off")
-                    }
-                    NavigationLink { SleepPanel(clock: player.clock) } label: {
-                        row("moon.fill", "Sleep timer", player.sleep == nil ? "Off" : "On")
-                    }
-                    Toggle(isOn: $keepAwake) {
-                        row("sun.max.fill", "Keep screen on", "")
-                    }
-                    .tint(Theme.accent)
-                }
+                .pickerStyle(.segmented)
                 .listRowBackground(Theme.panel)
-                Section("Library") {
-                    NavigationLink { DuplicatesView() } label: {
-                        row("square.on.square", "Duplicates", lib.dupeExtra > 0 ? "\(lib.dupeExtra)" : "None")
-                    }
+            }
+            Section("Playback") {
+                NavigationLink { SoundPanel() } label: {
+                    row("slider.vertical.3", "Equalizer", player.eq.on ? player.eq.preset : "Off")
                 }
-                .listRowBackground(Theme.panel)
-                Section("Computer") {
-                    NavigationLink { ComputerView() } label: {
-                        row("laptopcomputer", "DotBase on your computer", link.state == .on ? "Connected" : "")
-                    }
-                    if !link.password.isEmpty {
-                        HStack {
-                            row("person.crop.circle", "Account", link.account)
-                            Button("Sign out", role: .destructive) { link.signOut() }
-                                .font(.dm(14, .semibold))
-                                .buttonStyle(.borderless)
-                        }
-                    }
+                NavigationLink { SleepPanel(clock: player.clock) } label: {
+                    row("moon.fill", "Sleep timer", player.sleep == nil ? "Off" : "On")
                 }
-                .listRowBackground(Theme.panel)
-                Section {
-                    HStack {
-                        Text("DB Music")
-                        Spacer()
-                        Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
-                            .foregroundStyle(Theme.muted)
-                    }
-                    .listRowBackground(Theme.panel)
+                Toggle(isOn: $keepAwake) {
+                    row("sun.max.fill", "Keep screen on", "")
+                }
+                .tint(Theme.accent)
+            }
+            .listRowBackground(Theme.panel)
+            Section("Library") {
+                NavigationLink { DuplicatesView() } label: {
+                    row("square.on.square", "Duplicates", lib.dupeExtra > 0 ? "\(lib.dupeExtra)" : "None")
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
-            .font(.dm(.body))
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            .listRowBackground(Theme.panel)
+            // Computer and Account moved to the Profile page (4.2.7).
+            Section {
+                HStack {
+                    Text("DB Music")
+                    Spacer()
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                        .foregroundStyle(Theme.muted)
+                }
+                .listRowBackground(Theme.panel)
             }
         }
-        .themed()
+        .scrollContentBackground(.hidden)
+        .background(Theme.bg)
+        .font(.dm(.body))
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func row(_ icon: String, _ title: String, _ value: String) -> some View {

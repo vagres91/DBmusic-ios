@@ -193,7 +193,7 @@ struct HomeView: View {
         .onAppear { bar.hidden = false }
         .refreshable { await lib.refresh() }
         .sheet(isPresented: $settings) {
-            SettingsView().environmentObject(lib).environmentObject(Player.shared)
+            ProfileView().environmentObject(lib).environmentObject(Player.shared)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio, .folder], allowsMultipleSelection: true) { r in
             if case .success(let urls) = r { Task { await lib.importFiles(urls) } }
@@ -303,12 +303,10 @@ struct BrandBar: View {
                     }
             }
             .buttonStyle(PressScale())
+            // The profile (4.2.7): the computer profile's picture, Account, the computer and Settings.
             Button { Haptic.tap(); settings = true } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .frame(width: 38, height: 38)
-                    .background(Theme.panel, in: Circle())
+                ProfileAvatar(size: 38)
+                    .overlay(Circle().stroke(Theme.line, lineWidth: 1))
             }
             .buttonStyle(PressScale())
         }

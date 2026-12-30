@@ -208,6 +208,8 @@ final class ComputerLink: ObservableObject {
             try await loadLibrary()
             state = .on
             if !quiet { Haptic.success() }
+            // The Profile page shows the computer profile's name and picture.
+            Task { await ProfileStore.shared.refresh() }
             startSync()
             await syncStats()
         } catch {
@@ -233,7 +235,11 @@ final class ComputerLink: ObservableObject {
     func signOut() {
         disconnect()
         password = ""
+        ProfileStore.shared.clear()
     }
+
+    /// A signed-in GET for the Profile page (same re-login as the rest).
+    func fetch(_ path: String) async throws -> Data { try await get(path) }
 
     private struct LinkError: LocalizedError {
         let errorDescription: String?
