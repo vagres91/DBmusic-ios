@@ -58,6 +58,7 @@ struct TrackPage<Art: View>: View {
         .background(PageTint())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .hidesNavBarOnScroll()
     }
 
     /// Stable row ids (song id + how many times it appeared before). With index ids, deleting or
@@ -115,6 +116,8 @@ struct HomeView: View {
     @State private var settings = false
     private var player: Player { .shared }   // not observed: Home re-sorted the whole library on every play/pause
     @State private var importing = false
+    /// The logo row stays at the top and slides away while you scroll down (DotBase 4.3).
+    @State private var bar = BarScroll()
 
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
@@ -124,8 +127,7 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                BrandBar(settings: $settings).padding(.bottom, 18)
-                Text("MUSIC").font(.dm(11, .bold)).tracking(1.4).foregroundStyle(Theme.accent)
+                Text("MUSIC").font(.dm(11, .bold)).tracking(1.4).foregroundStyle(Theme.accent).padding(.top, 8)
                 Text(greeting).font(.dm(32, .heavy)).tracking(-0.8).foregroundStyle(Theme.text)
                 Text("\(lib.tracks.count) songs · \(lib.albums.count) albums · \(lib.artists.count) artists")
                     .font(.dm(13)).foregroundStyle(Theme.muted).padding(.top, 2).padding(.bottom, 14)
@@ -182,14 +184,39 @@ struct HomeView: View {
             .padding(.bottom, 20)
             MiniSpacer()
         }
+        .background(ScrollWatcher { s in
+            if s != bar { withAnimation(.easeOut(duration: 0.26)) { bar = s } }
+        })
+        .safeAreaInset(edge: .top, spacing: 0) { topBar }
         .background(PageTint())
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear { bar.hidden = false }
         .refreshable { await lib.refresh() }
         .sheet(isPresented: $settings) {
             SettingsView().environmentObject(lib).environmentObject(Player.shared)
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio, .folder], allowsMultipleSelection: true) { r in
             if case .success(let urls) = r { Task { await lib.importFiles(urls) } }
+        }
+    }
+
+    /// The logo row; when it hides, the strip behind the Dynamic Island stays.
+    private var topBar: some View {
+        VStack(spacing: 0) {
+            if !bar.hidden {
+                BrandBar(settings: $settings)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            } else {
+                Color.clear.frame(height: 0)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background {
+            Rectangle().fill(.bar)
+                .opacity(bar.atTop ? 0 : 1)
+                .ignoresSafeArea(edges: .top)
         }
     }
 
@@ -407,6 +434,7 @@ struct AlbumsView: View {
         .background(PageTint())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .hidesNavBarOnScroll()
         .searchable(text: $query)
     }
 }
@@ -460,6 +488,7 @@ struct ArtistsView: View {
         .background(PageTint())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .hidesNavBarOnScroll()
         .searchable(text: $query)
     }
 }
@@ -581,6 +610,7 @@ struct PlaylistsView: View {
         .background(PageTint())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .hidesNavBarOnScroll()
         .navigationDestination(item: $openSmart) { k in
             if k == .mostPlayed { TopView() } else { SmartListView(kind: k) }
         }
