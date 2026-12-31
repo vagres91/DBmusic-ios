@@ -37,8 +37,12 @@ struct SortMenu: View {
             .frame(height: 36)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.line2, lineWidth: 1))
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityLabel("Sort by \(choice.key.label(on: page))")
         .onChange(of: raw) { _, _ in Haptic.tap() }
     }

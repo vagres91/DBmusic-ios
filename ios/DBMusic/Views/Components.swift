@@ -269,7 +269,13 @@ struct QueueAllMenu: View {
                 .frame(width: 38, height: 38)
                 .background(Theme.panel, in: Circle())
                 .overlay(Circle().stroke(Theme.line2, lineWidth: 1))
+                .contentShape(Circle())
         }
+        // Our own round button only: no system frame or tint box around it (4.3.1).
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .contentShape(Circle())
     }
 }
 
