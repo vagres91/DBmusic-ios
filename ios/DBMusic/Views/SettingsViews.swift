@@ -40,9 +40,9 @@ struct SettingsView: View {
                 NavigationLink { DownloadsView() } label: {
                     row("arrow.down.circle", "Downloads", Slsk.shared.enabled ? "Soulseek · " + Slsk.shared.user : "")
                 }
-                // 4.3.0: songs the computer doesn't have go to it when the phone connects.
+                // 4.3.0: on connecting, the phone and the computer swap the songs the other lacks.
                 Toggle(isOn: $autoSend) {
-                    row("arrow.up.to.line", "Send new songs to the computer", "")
+                    row("arrow.triangle.2.circlepath", "Sync songs with the computer", "")
                 }
                 .tint(Theme.accent)
             }
