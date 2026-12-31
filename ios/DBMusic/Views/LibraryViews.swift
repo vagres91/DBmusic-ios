@@ -218,7 +218,7 @@ struct HomeView: View {
         }
     }
 
-    /// The logo row; when it hides, the strip behind the Dynamic Island stays.
+    /// The logo row; the strip behind the Dynamic Island is see-through (covers show under it).
     private var topBar: some View {
         VStack(spacing: 0) {
             if !bar.hidden {
@@ -231,11 +231,11 @@ struct HomeView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        // 4.3.2: the strip behind the clock and the Dynamic Island stays see-through, so the
+        // covers scroll on under it; only the logo row itself gets the page colour while it shows.
         .background {
-            // Solid page colour, not a blur: covers scrolled covers cleanly (4.3.1).
             Theme.bg
-                .opacity(bar.atTop ? 0 : 1)
-                .ignoresSafeArea(edges: .top)
+                .opacity(bar.atTop || bar.hidden ? 0 : 1)
         }
     }
 
