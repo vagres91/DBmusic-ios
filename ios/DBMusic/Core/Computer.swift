@@ -212,6 +212,7 @@ final class ComputerLink: ObservableObject {
             Task { await ProfileStore.shared.refresh() }
             startSync()
             await syncStats()
+            await syncSongs()
         } catch {
             state = .failed(Self.describe(error))
         }
@@ -879,6 +880,43 @@ final class ComputerLink: ObservableObject {
     /// Sends songs (and their .lrc lyrics) to the computer's Music/From iPhone/ folder.
     /// Returns what went wrong with the last failed song, or nil when all were sent.
     @discardableResult
+    /// 4.3.0: on connecting, the phone and the computer swap the songs the other one lacks, both
+    /// ways, without asking (Settings → Sync songs with the computer). A song goes once each way:
+    /// one you delete on either side is not brought back. The phone keeps 1 GB free.
+    func syncSongs() async {
+        guard state == .on, transfer == nil, UserDefaults.standard.object(forKey: "autoSend") as? Bool ?? true else { return }
+        let d = UserDefaults.standard
+        // Phone → computer.
+        var sent = Set(d.stringArray(forKey: "pc.autoSent") ?? [])
+        let missing = Library.shared.tracks.filter { !sent.contains($0.id) && remoteSong(for: $0) == nil }
+        if !missing.isEmpty {
+            _ = await send(missing)
+            for t in missing where remoteSong(for: t) != nil { sent.insert(t.id) }
+            d.set(Array(sent), forKey: "pc.autoSent")
+        }
+        // Computer → phone.
+        guard state == .on, transfer == nil else { return }
+        var got = Set(d.stringArray(forKey: "pc.autoGot") ?? [])
+        var room = Self.freeSpace() - 1_000_000_000
+        var want: [RemoteSong] = []
+        for s in songs where s.playable && !got.contains(s.id) && !onPhone(s) {
+            guard room - s.size > 0 else { break }
+            room -= s.size
+            want.append(s)
+        }
+        guard !want.isEmpty else { return }
+        _ = await download(want)
+        for s in want where onPhone(s) { got.insert(s.id) }
+        d.set(Array(got), forKey: "pc.autoGot")
+    }
+
+    /// Bytes free on the phone for files the user wants.
+    static func freeSpace() -> Int64 {
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        let v = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return v?.volumeAvailableCapacityForImportantUsage ?? 0
+    }
+
     func send(_ tracks: [Track]) async -> String? {
         guard !tracks.isEmpty, transfer == nil else {
             if tracks.isEmpty { Library.shared.toast = "The computer already has them" }

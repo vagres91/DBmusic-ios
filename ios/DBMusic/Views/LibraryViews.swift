@@ -33,6 +33,7 @@ struct TrackPage<Art: View>: View {
                 TrackRow(track: t, number: numbers?[i] ?? i + 1, showArt: showArt)
                     .onTapGesture {
                         Haptic.tap()
+                        Keyboard.hide()   // a song picked from search: the keyboard goes away
                         player.play(tracks, start: i)
                     }
                     .trackActions(t, onRemove: rowRemover(i))
@@ -118,6 +119,8 @@ struct HomeView: View {
     @State private var importing = false
     /// The logo row stays at the top and slides away while you scroll down (DotBase 4.3).
     @State private var bar = BarScroll()
+    /// Today's mood playlists (4.3.0), made again when the day or the library changes.
+    @State private var mixes: [Moods.Mix] = []
 
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
@@ -140,6 +143,20 @@ struct HomeView: View {
                 } else {
                     let played = lib.tracks.filter { lib.plays[$0.id, default: 0] > 0 }
                         .sorted { lib.plays[$0.id, default: 0] > lib.plays[$1.id, default: 0] }
+                    if !mixes.isEmpty {
+                        section("Made for today", nil) {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(spacing: 14) {
+                                    ForEach(mixes) { m in
+                                        NavigationLink { MoodMixView(mix: m) } label: { MoodCard(mix: m).frame(width: 140) }
+                                            .buttonStyle(PressScale(scale: 0.95))
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                            }
+                            .padding(.horizontal, -16)
+                        }
+                    }
                     if !played.isEmpty {
                         section("Jump back in", nil) { cardRow(Array(played.prefix(10))) }
                     }
@@ -191,6 +208,7 @@ struct HomeView: View {
         .background(PageTint())
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { bar.hidden = false }
+        .task(id: "\(Moods.dayKey(Date()))|\(lib.tracks.count)") { mixes = Moods.today(lib) }
         .refreshable { await lib.refresh() }
         .sheet(isPresented: $settings) {
             ProfileView().environmentObject(lib).environmentObject(Player.shared)

@@ -20,6 +20,12 @@ struct Track: Codable, Identifiable, Hashable {
     var displayAlbumArtist: String { albumArtist ?? artist }
 }
 
+/// A name changed in the app (4.3.0). nil keeps the file's own.
+struct TrackEdit: Codable, Hashable {
+    var title: String?
+    var artist: String?
+}
+
 struct Playlist: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
@@ -47,7 +53,8 @@ struct Artist: Identifiable, Hashable {
 /// One entry in the play queue. The same song can be queued twice, so entries get their own id.
 struct QItem: Identifiable, Equatable {
     let id = UUID()
-    let track: Track
+    /// var: a song renamed while it is queued shows its new name (4.3.0).
+    var track: Track
     /// Put in the queue by hand (Play Next / Add to Queue): shuffle on/off keeps it right after the current song.
     var queued = false
 }
