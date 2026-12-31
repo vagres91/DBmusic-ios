@@ -46,7 +46,7 @@ struct RemoteDownload: Identifiable, Equatable {
 
     var text: String {
         switch status {
-        case "Finished": return song == nil ? "Downloaded, then moved or deleted" : "On the computer"
+        case "Finished": return song == "phone" ? "On this iPhone" : song == nil ? "Downloaded, then moved or deleted" : "On the computer"
         case "Transferring":
             let rate = speed > 0 ? " · " + SongFinder.bytes(speed) + "/s" : ""
             return "\(Int(progress * 100))% of " + SongFinder.bytes(size) + rate
@@ -114,6 +114,14 @@ final class SongFinder: ObservableObject {
     private var loop: Task<Void, Never>?
     /// Pages that show downloads right now.
     private var viewers = 0
+
+    /// 4.3.0: with a Soulseek account saved on this iPhone, it downloads by itself, without the computer.
+    var local: Bool { Slsk.shared.enabled }
+
+    private func ask(_ request: [String: Any]) async throws -> Any {
+        if local { return try await Slsk.shared.handle(request) }
+        return try await ComputerLink.shared.nicotine(request)
+    }
 
     nonisolated static func bytes(_ n: Double) -> String {
         n >= 1e9 ? String(format: "%.1f GB", n / 1e9) : n >= 1e6 ? String(format: "%.0f MB", n / 1e6) : String(format: "%.0f KB", n / 1e3)
@@ -198,7 +206,7 @@ final class SongFinder: ObservableObject {
         Haptic.tap(.medium)
         Task {
             do {
-                let answer = try await ComputerLink.shared.nicotine(request)
+                let answer = try await ask(request)
                 if album, let name = answer as? String, !name.isEmpty {
                     picked = name
                     wantedAlbums[name] = 0
@@ -215,7 +223,7 @@ final class SongFinder: ObservableObject {
         guard loop == nil else { return }
         loop = Task { [weak self] in
             while let self, self.viewers > 0 || !self.wanted.isEmpty || !self.wantedAlbums.isEmpty {
-                guard ComputerLink.shared.state == .on else { break }
+                guard self.local || ComputerLink.shared.state == .on else { break }
                 await self.step()
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
@@ -226,7 +234,7 @@ final class SongFinder: ObservableObject {
     private func step() async {
         let link = ComputerLink.shared
         do {
-            guard let s = try await link.nicotine(["op": "state"]) as? [String: Any] else { return }
+            guard let s = try await ask(["op": "state"]) as? [String: Any] else { return }
             account = (s["state"] as? String) ?? ""
             downloads = ((s["downloads"] as? [[String: Any]]) ?? []).compactMap(Self.parseDownload)
             listing = Set((s["listing"] as? [String]) ?? [])
@@ -236,19 +244,19 @@ final class SongFinder: ObservableObject {
         } catch {
             self.error = error.localizedDescription
         }
-        await copyFinished(link)
+        if !local { await copyFinished(link) }
     }
 
     private func look(_ link: ComputerLink) async throws {
         let q = query
         guard let search else {
-            let id = try await link.nicotine(["op": "search", "text": q]) as? Int
+            let id = try await ask(["op": "search", "text": q]) as? Int
             if q == query { self.search = id }
             return
         }
         let all = everything
         fresh = false
-        guard let r = try await link.nicotine(["op": "results", "search": search, "everything": all]) as? [String: Any],
+        guard let r = try await ask(["op": "results", "search": search, "everything": all]) as? [String: Any],
               q == query, all == everything else { return }
         found = ((r["found"] as? [[String: Any]]) ?? []).compactMap(Self.parseSong)
         albums = ((r["albums"] as? [[String: Any]]) ?? []).compactMap(Self.parseAlbum)

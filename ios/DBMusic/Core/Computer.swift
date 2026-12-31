@@ -212,6 +212,7 @@ final class ComputerLink: ObservableObject {
             Task { await ProfileStore.shared.refresh() }
             startSync()
             await syncStats()
+            await sendMissing()
         } catch {
             state = .failed(Self.describe(error))
         }
@@ -879,6 +880,19 @@ final class ComputerLink: ObservableObject {
     /// Sends songs (and their .lrc lyrics) to the computer's Music/From iPhone/ folder.
     /// Returns what went wrong with the last failed song, or nil when all were sent.
     @discardableResult
+    /// 4.3.0: on connecting, songs that are on the phone but not on the computer go to it by
+    /// themselves (Settings → Send new songs to the computer). A song goes once: one you delete
+    /// on the computer is not sent again.
+    func sendMissing() async {
+        guard state == .on, transfer == nil, UserDefaults.standard.object(forKey: "autoSend") as? Bool ?? true else { return }
+        var sent = Set(UserDefaults.standard.stringArray(forKey: "pc.autoSent") ?? [])
+        let missing = Library.shared.tracks.filter { !sent.contains($0.id) && remoteSong(for: $0) == nil }
+        guard !missing.isEmpty else { return }
+        _ = await send(missing)
+        for t in missing where remoteSong(for: t) != nil { sent.insert(t.id) }
+        UserDefaults.standard.set(Array(sent), forKey: "pc.autoSent")
+    }
+
     func send(_ tracks: [Track]) async -> String? {
         guard !tracks.isEmpty, transfer == nil else {
             if tracks.isEmpty { Library.shared.toast = "The computer already has them" }

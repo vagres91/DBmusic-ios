@@ -62,7 +62,8 @@ final class Player: ObservableObject {
     /// Set while the music plays on the computer: this phone only shows it and sends the buttons there.
     @Published private(set) var remoteDevice: String?
     private var remoteSongID: String?
-    @Published var showFull = false
+    /// Opening the player puts the search keyboard away (4.3.0: it stayed up over the player).
+    @Published var showFull = false { didSet { if showFull { Keyboard.hide() } } }
     let clock = Clock()
 
     var current: Track? { queue.indices.contains(index) ? queue[index].track : nil }
@@ -800,6 +801,12 @@ final class Player: ObservableObject {
             self?.seek(e.positionTime)
             return .success
         }
+    }
+
+    /// A song was renamed (4.3.0): the queue and the lock screen show the new name.
+    func renamed(_ t: Track) {
+        for i in queue.indices where queue[i].track.id == t.id { queue[i].track = t }
+        updateNowPlaying()
     }
 
     func updateNowPlaying() {

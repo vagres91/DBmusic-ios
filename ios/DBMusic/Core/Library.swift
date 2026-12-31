@@ -36,6 +36,9 @@ final class Library: ObservableObject {
     private let dataDir: URL
     let artDir: URL
     private var byID: [String: Track] = [:]
+    /// Names you changed in the app (4.3.0), by song id. The file itself is not touched, so a
+    /// rescan or a new copy of the file keeps your name.
+    private var edits: [String: TrackEdit] = [:]
 
     private init() {
         let fm = FileManager.default
@@ -53,10 +56,12 @@ final class Library: ObservableObject {
         rebuildGroups()
         byID = Dictionary(tracks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         playlists = read([Playlist].self, "playlists.json") ?? []
+        edits = read([String: TrackEdit].self, "edits.json") ?? [:]
         loadStats()
         favorites = Set(read([String].self, "favorites.json") ?? [])
         try? fm.createDirectory(at: support.appendingPathComponent("covers", isDirectory: true), withIntermediateDirectories: true)
         Task { await refresh() }
+        _ = Slsk.shared     // 4.3.0: the phone's own Soulseek signs in at launch
     }
 
     // MARK: Lookup
@@ -160,6 +165,7 @@ final class Library: ObservableObject {
             let art = artDir.appendingPathComponent(Library.artName(f.id))
             var t = await Library.readMeta(f, artFile: art)
             if let old = byID[f.id] { t.added = old.added }
+            t = edited(t)
             next.append(t)
             changed = true
         }
@@ -541,6 +547,33 @@ final class Library: ObservableObject {
     func addFavorites(_ ids: [String]) {
         favorites.formUnion(ids)
         write(Array(favorites), "favorites.json")
+    }
+
+    // MARK: Song names (4.3.0)
+
+    private func edited(_ t: Track) -> Track {
+        guard let e = edits[t.id] else { return t }
+        var t = t
+        if let n = e.title, !n.isEmpty { t.title = n }
+        if let a = e.artist, !a.isEmpty { t.artist = a }
+        return t
+    }
+
+    /// Changes the song's name (and artist) as the app shows it everywhere.
+    func rename(_ id: String, title: String, artist: String) {
+        guard var t = byID[id] else { return }
+        let n = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let a = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        edits[id] = TrackEdit(title: n, artist: a.isEmpty ? nil : a)
+        write(edits, "edits.json")
+        t.title = n
+        if !a.isEmpty { t.artist = a }
+        if let i = tracks.firstIndex(where: { $0.id == id }) { tracks[i] = t }
+        byID[id] = t
+        write(tracks, "library.json")
+        Player.shared.renamed(t)
+        toast = "Renamed"
     }
 
     func deletePlaylists(at offsets: IndexSet) {

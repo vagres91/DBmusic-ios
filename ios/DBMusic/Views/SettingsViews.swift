@@ -8,6 +8,7 @@ struct SettingsView: View {
     @EnvironmentObject var lib: Library
     @AppStorage("theme") private var theme = AppTheme.dark.rawValue
     @AppStorage("keepAwake") private var keepAwake = true
+    @AppStorage("autoSend") private var autoSend = true
 
     var body: some View {
         List {
@@ -35,6 +36,15 @@ struct SettingsView: View {
                 NavigationLink { DuplicatesView() } label: {
                     row("square.on.square", "Duplicates", lib.dupeExtra > 0 ? "\(lib.dupeExtra)" : "None")
                 }
+                // 4.3.0: downloads work without the computer once Soulseek is signed in here.
+                NavigationLink { DownloadsView() } label: {
+                    row("arrow.down.circle", "Downloads", Slsk.shared.enabled ? "Soulseek · " + Slsk.shared.user : "")
+                }
+                // 4.3.0: songs the computer doesn't have go to it when the phone connects.
+                Toggle(isOn: $autoSend) {
+                    row("arrow.up.to.line", "Send new songs to the computer", "")
+                }
+                .tint(Theme.accent)
             }
             .listRowBackground(Theme.panel)
             // Computer and Account moved to the Profile page (4.2.7).
