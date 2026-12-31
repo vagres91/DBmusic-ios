@@ -66,6 +66,8 @@ final class Player: ObservableObject {
     @Published var showFull = false { didSet { if showFull { Keyboard.hide() } } }
     /// Set by a tap on the artist name in the big player: the open tab shows that artist's songs.
     @Published var openArtist: String?
+    /// Goes up each time shuffle changes the order, so Up Next is drawn again from the top (4.3.1).
+    @Published private(set) var order = 0
     let clock = Clock()
 
     var current: Track? { queue.indices.contains(index) ? queue[index].track : nil }
@@ -502,7 +504,7 @@ final class Player: ObservableObject {
 
     func toggleShuffle() {
         shuffle.toggle()
-        defer { saveState() }
+        defer { order += 1; saveState() }
         guard queue.indices.contains(index) else { return }
         // Songs added by hand that haven't played yet stay right after the current one, in their order.
         let added = queue[(index + 1)...].filter(\.queued)

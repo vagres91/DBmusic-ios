@@ -621,6 +621,9 @@ struct QueuePanel: View {
                 .scrollContentBackground(.hidden)
                 .animation(.spring(response: 0.35, dampingFraction: 0.8), value: up.map(\.id))
                 .environment(\.editMode, .constant(editing ? .active : .inactive))
+                // Shuffle on or off: a new list, from the top, so the new order shows (4.3.1).
+                .id(player.order)
+                .transition(.opacity)
             }
         }
     }

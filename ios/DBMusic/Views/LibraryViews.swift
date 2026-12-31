@@ -232,7 +232,8 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity)
         .background {
-            Rectangle().fill(.bar)
+            // Solid page colour, not a blur: covers scrolled covers cleanly (4.3.1).
+            Theme.bg
                 .opacity(bar.atTop ? 0 : 1)
                 .ignoresSafeArea(edges: .top)
         }
