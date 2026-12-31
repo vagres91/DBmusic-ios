@@ -14,6 +14,7 @@ struct FullPlayerView: View {
     @State private var artDX: CGFloat = 0
     @State private var axis: Axis? = nil
     @State private var picker = false
+    @State private var renaming = false
     @State private var sleepSheet = false
     @State private var soundSheet = false
 
@@ -32,6 +33,9 @@ struct FullPlayerView: View {
         .onChange(of: player.current == nil) { _, empty in if empty { close() } }
         .sheet(isPresented: $picker) {
             if let t = player.current { PlaylistPicker(ids: [t.id]).environmentObject(lib) }
+        }
+        .sheet(isPresented: $renaming) {
+            if let t = player.current { EditSongSheet(track: t).environmentObject(lib) }
         }
         .sheet(isPresented: $sleepSheet) { SleepSheet().environmentObject(player) }
         .sheet(isPresented: $soundSheet) { SoundSheet().environmentObject(player) }
@@ -113,6 +117,7 @@ struct FullPlayerView: View {
                         }
                     }
                     Button { picker = true } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
+                    Button { renaming = true } label: { Label("Edit Name…", systemImage: "pencil") }
                     ShareLink(item: lib.url(for: t)) { Label("Share File", systemImage: "square.and.arrow.up") }
                 } label: {
                     Image(systemName: "ellipsis")

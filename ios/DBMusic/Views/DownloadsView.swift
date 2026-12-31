@@ -35,11 +35,11 @@ struct FindBox: View {
     }
 
     private var message: String {
-        if link.state != .on { return "DotBase on your computer can download it. Connect to the computer first." }
+        if link.state != .on && !finder.local { return "Sign in to Soulseek in Downloads and this iPhone gets it by itself, or connect to the computer." }
         if !asked { return have > 0 ? "Look for “\(text)” to download." : "But you can download it." }
         if !finder.error.isEmpty { return finder.error }
         if let m = AccountNote.text(finder.account) { return m }
-        if finder.current != nil || !finder.currentAlbum.isEmpty { return "It downloads on the computer, then comes to this iPhone." }
+        if finder.current != nil || !finder.currentAlbum.isEmpty { return finder.local ? "It downloads to this iPhone." : "It downloads on the computer, then comes to this iPhone." }
         if !songs.isEmpty || !albums.isEmpty { return finder.searched ? "But you can download it. This is the best copy:" : "Best copy so far, still looking…" }
         if !finder.searched { return finder.everything ? "Looking…" : "Looking for lossless copies…" }
         if !finder.everything && finder.lossy > 0 { return "Nobody has a lossless copy right now, but there are MP3s or similar files. Choose “Everything” to see them." }
@@ -68,8 +68,10 @@ struct FindBox: View {
     }
 
     @ViewBuilder private var content: some View {
-        if link.state != .on {
-            NavigationLink { ComputerView() } label: { PillLabel(icon: "laptopcomputer", title: "Connect to the computer", primary: true) }
+        if link.state != .on && !finder.local {
+            NavigationLink { DownloadsView() } label: { PillLabel(icon: "arrow.down.circle.fill", title: "Sign in to Soulseek", primary: true) }
+                .buttonStyle(PressScale(scale: 0.97))
+            NavigationLink { ComputerView() } label: { PillLabel(icon: "laptopcomputer", title: "Connect to the computer", primary: false) }
                 .buttonStyle(PressScale(scale: 0.97))
         } else if !asked {
             PillButton(icon: "arrow.down.circle.fill", title: have > 0 ? "Find more" : finder.kind == .albums ? "Find this album" : "Find it",
@@ -153,7 +155,16 @@ struct FindBox: View {
 
 /// What to do when the computer isn't connected to Soulseek (nil = all good, or not known yet).
 enum AccountNote {
-    static func text(_ state: String) -> String? {
+    @MainActor static func text(_ state: String) -> String? {
+        if Slsk.shared.enabled {
+            switch state {
+            case "signed_out", "refused": return Slsk.shared.problem.isEmpty ? "Soulseek refused the name or password." : Slsk.shared.problem
+            case "connecting": return "Connecting to Soulseek…"
+            case "offline": return "This iPhone can't reach Soulseek. It keeps trying by itself."
+            case "elsewhere": return "The account was opened in another app, so this iPhone was signed out."
+            default: return nil
+            }
+        }
         switch state {
         case "signed_out", "refused": return "On the computer, open DotBase → Music → Downloads and sign in once."
         case "connecting": return "The computer is connecting…"
@@ -327,10 +338,11 @@ struct DownloadsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("COMPUTER").font(.dm(11, .bold)).tracking(1.4).foregroundStyle(Theme.accent)
+                    Text(finder.local ? "THIS IPHONE" : "COMPUTER").font(.dm(11, .bold)).tracking(1.4).foregroundStyle(Theme.accent)
                     Text("Downloads").font(.dm(32, .heavy)).tracking(-0.8)
                     Text("Songs and albums from Soulseek").font(.dm(13)).foregroundStyle(Theme.muted)
                 }
+                SoulseekCard()
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty { FindBox(query: query, have: 0) }
                 if !finder.error.isEmpty {
                     Text(finder.error).font(.dm(13, .semibold)).foregroundStyle(Theme.accent)
@@ -356,5 +368,77 @@ struct DownloadsView: View {
         .searchable(text: $query, prompt: "Find a song or an album to download…")
         .onAppear { finder.appear() }
         .onDisappear { finder.disappear() }
+    }
+}
+
+// MARK: Soulseek on this iPhone (4.3.0)
+
+/// The phone's own Soulseek account: with it the iPhone downloads by itself, without the computer.
+struct SoulseekCard: View {
+    @ObservedObject private var slsk = Slsk.shared
+    @State private var name = Slsk.shared.user
+    @State private var pass = ""
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if slsk.enabled {
+                HStack(spacing: 10) {
+                    Circle().fill(slsk.state == "online" ? Color.green : slsk.state == "connecting" ? Theme.accent : Color.red)
+                        .frame(width: 9, height: 9)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Soulseek on this iPhone").font(.dm(15, .bold)).foregroundStyle(Theme.text)
+                        Text(slsk.user + " · " + stateText).font(.dm(12.5)).foregroundStyle(Theme.muted)
+                    }
+                    Spacer(minLength: 0)
+                    if slsk.state != "online" && slsk.state != "connecting" {
+                        small("Connect") { Task { _ = try? await slsk.handle(["op": "connect"]) } }
+                    }
+                    small("Sign out") { slsk.signOut(); name = "" }
+                }
+                if !slsk.problem.isEmpty { Text(slsk.problem).font(.dm(12.5, .semibold)).foregroundStyle(Theme.accent) }
+                Text("This iPhone shares nothing and only reaches people whose port is open, so some songs may not come. Downloads pause when you leave the app and go on when you come back.")
+                    .font(.dm(12)).foregroundStyle(Theme.dim)
+            } else {
+                Text("Download on this iPhone, without the computer").font(.dm(15, .bold)).foregroundStyle(Theme.text)
+                Text("Choose a Soulseek name and password. A new name is created the first time you sign in. Remember the password: it can't be reset.")
+                    .font(.dm(12.5)).foregroundStyle(Theme.muted)
+                TextField("Soulseek name", text: $name)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(10).background(Theme.panel2, in: RoundedRectangle(cornerRadius: 10))
+                SecureField("Password", text: $pass)
+                    .padding(10).background(Theme.panel2, in: RoundedRectangle(cornerRadius: 10))
+                if let error { Text(error).font(.dm(12.5, .semibold)).foregroundStyle(Theme.accent) }
+                PillButton(icon: "person.crop.circle.badge.checkmark", title: "Sign in to Soulseek", primary: true) {
+                    error = slsk.signIn(name, pass)
+                    if error == nil { pass = ""; Keyboard.hide() }
+                }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || pass.isEmpty)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.line, lineWidth: 1))
+    }
+
+    private var stateText: String {
+        switch slsk.state {
+        case "online": return "Connected"
+        case "connecting": return "Connecting…"
+        case "refused": return "Refused"
+        case "elsewhere": return "Opened in another app"
+        default: return "Not connected"
+        }
+    }
+
+    private func small(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.dm(13, .bold))
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(Theme.accent.a(0.14), in: Capsule())
+            .buttonStyle(PressScale(scale: 0.94))
     }
 }

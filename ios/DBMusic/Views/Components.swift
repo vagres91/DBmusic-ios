@@ -128,6 +128,7 @@ struct TrackActions: ViewModifier {
     @State private var picker = false
     @State private var confirmDelete = false
     @State private var showMenu = false
+    @State private var renaming = false
 
     func body(content: Content) -> some View {
         content
@@ -167,6 +168,7 @@ struct TrackActions: ViewModifier {
             .sheet(isPresented: $picker) {
                 PlaylistPicker(ids: [track.id]).environmentObject(lib)
             }
+            .sheet(isPresented: $renaming) { EditSongSheet(track: track).environmentObject(lib) }
             .confirmationDialog("Delete “\(track.title)” from this iPhone?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { lib.delete(track) }
             }
@@ -180,6 +182,7 @@ struct TrackActions: ViewModifier {
         Button { playNext() } label: { Label("Play Next", systemImage: "text.insert") }
         Button { queue() } label: { Label("Add to Queue", systemImage: "text.append") }
         Button { picker = true } label: { Label("Add to Playlist…", systemImage: "text.badge.plus") }
+        Button { renaming = true } label: { Label("Edit Name…", systemImage: "pencil") }
         Divider()
         if let onRemove {
             Button(role: .destructive) { onRemove() } label: { Label("Remove from Playlist", systemImage: "minus.circle") }
@@ -604,5 +607,53 @@ struct TightLabel: LabelStyle {
             configuration.icon.font(.system(size: 12, weight: .bold))
             configuration.title
         }
+    }
+}
+
+// MARK: Edit a song's name (4.3.0)
+
+/// Name and artist as the app shows them. Opened from a song's … menu and the player's … menu.
+struct EditSongSheet: View {
+    @EnvironmentObject var lib: Library
+    @Environment(\.dismiss) private var dismiss
+    let track: Track
+    @State private var title = ""
+    @State private var artist = ""
+    @FocusState private var focus: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") {
+                    TextField("Song name", text: $title)
+                        .focused($focus)
+                        .submitLabel(.done)
+                }
+                Section("Artist") {
+                    TextField("Artist", text: $artist)
+                        .submitLabel(.done)
+                }
+                .listRowBackground(Theme.panel)
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.bg)
+            .font(.dm(.body))
+            .navigationTitle("Edit Song")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        lib.rename(track.id, title: title, artist: artist)
+                        Haptic.success()
+                        dismiss()
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear { title = track.title; artist = track.artist; focus = true }
+        }
+        .presentationDetents([.medium])
+        .themed()
     }
 }
