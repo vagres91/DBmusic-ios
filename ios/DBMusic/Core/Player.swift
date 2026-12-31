@@ -74,6 +74,8 @@ final class Player: ObservableObject {
     var upNext: [QItem] { queue.indices.contains(index) ? Array(queue[(index + 1)...]) : [] }
 
     private var original: [Track] = []
+    /// The list was the whole library: shuffle then also takes in songs imported since (4.3.1).
+    private var allSongs = false
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private let eqUnit = AVAudioUnitEQ(numberOfBands: 10)
@@ -328,6 +330,7 @@ final class Player: ObservableObject {
             return
         }
         original = list
+        allSongs = Set(list.map(\.id)) == Set(Library.shared.tracks.map(\.id))
         shuffle = shuffled ?? shuffle
         let s = min(max(start, 0), list.count - 1)
         if shuffle {
@@ -506,21 +509,29 @@ final class Player: ObservableObject {
         shuffle.toggle()
         defer { order += 1; saveState() }
         guard queue.indices.contains(index) else { return }
-        // Songs added by hand that haven't played yet stay right after the current one, in their order.
+        // Songs added by hand that haven't played yet.
         let added = queue[(index + 1)...].filter(\.queued)
         if shuffle {
-            // A brand new order every time shuffle is turned on: start again from the whole list.
+            // A brand new order every time shuffle is turned on: start again from the whole list,
+            // with the songs added later mixed in too (4.3.1: they were left out of the mix).
             let cur = queue[index]
+            if allSongs {
+                let have = Set(original.map(\.id))
+                original += Library.shared.tracks.filter { !have.contains($0.id) }
+            }
             var rest: [QItem]
             if !original.isEmpty, let i = original.firstIndex(where: { $0.id == cur.track.id }) {
                 var o = original
                 o.remove(at: i)
                 rest = o.map { QItem(track: $0) }
+                // From now on they belong to the list, so turning shuffle off keeps them, after the current song.
+                original.insert(contentsOf: added.map(\.track), at: i + 1)
             } else {
                 rest = queue.enumerated().filter { $0.offset != index && !($0.offset > index && $0.element.queued) }.map(\.element)
             }
+            rest += added.map { QItem(track: $0.track) }
             rest.shuffle()
-            queue = [cur] + added + rest
+            queue = [cur] + rest
             index = 0
         } else if !original.isEmpty, let cur = current {
             var items = original.map { QItem(track: $0) }
@@ -842,6 +853,7 @@ final class Player: ObservableObject {
         let d = UserDefaults.standard
         d.set(queue.map { $0.track.id }, forKey: "q.ids")
         d.set(original.map(\.id), forKey: "q.orig")
+        d.set(allSongs, forKey: "q.all")
         d.set(current?.id, forKey: "q.cur")
         d.set(index, forKey: "q.index")
         d.set(clock.time, forKey: "q.time")
@@ -861,6 +873,7 @@ final class Player: ObservableObject {
         repeatMode = RepeatMode(rawValue: d.integer(forKey: "q.repeat")) ?? .off
         queue = ids.compactMap { lib.track($0) }.map { QItem(track: $0) }
         original = orig.compactMap { lib.track($0) }
+        allSongs = d.bool(forKey: "q.all")
         guard !queue.isEmpty else { return }
         index = queue.firstIndex { $0.track.id == cur } ?? min(savedIndex, queue.count - 1)
         load(autoplay: false, at: current?.id == cur ? time : 0)
