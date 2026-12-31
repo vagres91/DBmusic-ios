@@ -128,6 +128,10 @@ struct HomeView: View {
     }
 
     var body: some View {
+        // 4.3.3, like DotBase for iPhone: the logo row sits above the page instead of over it, so
+        // nothing scrolls under the bar or the Dynamic Island strip; the page starts right below.
+        VStack(spacing: 0) {
+        topBar
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("MUSIC").font(.dm(11, .bold)).tracking(1.4).foregroundStyle(Theme.accent).padding(.top, 8)
@@ -204,12 +208,14 @@ struct HomeView: View {
         .background(ScrollWatcher { s in
             if s != bar { withAnimation(.easeOut(duration: 0.26)) { bar = s } }
         })
-        .safeAreaInset(edge: .top, spacing: 0) { topBar }
+        // Covers stop at the top of the page and never show above it.
+        .clipped()
+        .refreshable { await lib.refresh() }
+        }
         .background(PageTint())
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { bar.hidden = false }
         .task(id: "\(Moods.dayKey(Date()))|\(lib.tracks.count)") { mixes = Moods.today(lib) }
-        .refreshable { await lib.refresh() }
         .sheet(isPresented: $settings) {
             ProfileView().environmentObject(lib).environmentObject(Player.shared)
         }
@@ -218,7 +224,7 @@ struct HomeView: View {
         }
     }
 
-    /// The logo row; the strip behind the Dynamic Island is see-through (covers show under it).
+    /// The logo row; scrolling down slides it away and the page moves up to the clock's strip.
     private var topBar: some View {
         VStack(spacing: 0) {
             if !bar.hidden {
@@ -231,12 +237,8 @@ struct HomeView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        // 4.3.2: the strip behind the clock and the Dynamic Island stays see-through, so the
-        // covers scroll on under it; only the logo row itself gets the page colour while it shows.
-        .background {
-            Theme.bg
-                .opacity(bar.atTop || bar.hidden ? 0 : 1)
-        }
+        // No band of its own: the page's colour shows through behind the clock and the logo row.
+        .clipped()
     }
 
     private func section<C: View>(_ title: String, _ all: AnyView?, @ViewBuilder content: () -> C) -> some View {
