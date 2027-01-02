@@ -127,13 +127,27 @@ final class SongFinder: ObservableObject {
         n >= 1e9 ? String(format: "%.1f GB", n / 1e9) : n >= 1e6 ? String(format: "%.0f MB", n / 1e6) : String(format: "%.0f KB", n / 1e3)
     }
 
-    /// The download that belongs to what was found.
-    var current: RemoteDownload? {
-        downloads.last { d in d.album.isEmpty && found.contains { $0.id == d.origin || $0.id == d.id } }
+    /// Found songs and albums that were picked → the album they download into ("" = one song).
+    @Published private(set) var started: [String: String] = [:]
+    /// What was picked under this search, in order: it stays on top, the rest that was found stays below it.
+    @Published private(set) var mine: [String] = []
+
+    /// The download that a found song or album started, while it is still in the list.
+    func startedGroup(_ id: String) -> [RemoteDownload]? {
+        guard let name = started[id] else { return nil }
+        let g = name.isEmpty ? downloads.filter { $0.album.isEmpty && ($0.id == id || $0.origin == id) } : downloads.filter { $0.album == name }
+        return g.isEmpty ? nil : g
     }
 
-    /// The songs of the album that was just picked under the search.
-    var currentAlbum: [RemoteDownload] { picked.isEmpty ? [] : downloads.filter { $0.album == picked } }
+    /// Everything picked under this search, one entry per song or album.
+    var mineGroups: [[RemoteDownload]] {
+        var seen = Set<String>()
+        return mine.compactMap { id in
+            guard let g = startedGroup(id), let first = g.first else { return nil }
+            let k = first.album.isEmpty ? "s:" + first.id : "a:" + first.album
+            return seen.insert(k).inserted ? g : nil
+        }
+    }
 
     /// The list as the page shows it: a single song, or all songs of one album, newest first.
     var groups: [[RemoteDownload]] {
@@ -159,6 +173,7 @@ final class SongFinder: ObservableObject {
         found = []
         albums = []
         picked = ""
+        mine = []
         lossy = 0
         searched = false
         search = nil
@@ -169,18 +184,18 @@ final class SongFinder: ObservableObject {
     func download(_ f: FoundSong) {
         guard let search else { return }
         wanted[f.id] = 0
-        run(["op": "download", "search": search, "id": f.id])
+        run(["op": "download", "search": search, "id": f.id], picked: f.id)
     }
 
     /// The whole folder that this song is in.
     func downloadWhole(_ f: FoundSong) {
         guard let search else { return }
-        run(["op": "download", "search": search, "id": f.id, "whole": true], album: true)
+        run(["op": "download", "search": search, "id": f.id, "whole": true], album: true, picked: f.id)
     }
 
     func download(_ a: FoundAlbum) {
         guard let search else { return }
-        run(["op": "download", "search": search, "album": a.id], album: true)
+        run(["op": "download", "search": search, "album": a.id], album: true, picked: a.id)
     }
 
     func retry(album: String) { run(["op": "retry", "album": album]) }
@@ -202,7 +217,7 @@ final class SongFinder: ObservableObject {
 
     func reconnect() { run(["op": "connect"]) }
 
-    private func run(_ request: [String: Any], album: Bool = false) {
+    private func run(_ request: [String: Any], album: Bool = false, picked id: String? = nil) {
         Haptic.tap(.medium)
         Task {
             do {
@@ -210,6 +225,10 @@ final class SongFinder: ObservableObject {
                 if album, let name = answer as? String, !name.isEmpty {
                     picked = name
                     wantedAlbums[name] = 0
+                }
+                if let id {
+                    started[id] = album ? (answer as? String ?? "") : ""
+                    if !mine.contains(id) { mine.append(id) }
                 }
             } catch {
                 Library.shared.toast = error.localizedDescription

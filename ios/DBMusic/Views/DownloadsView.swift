@@ -39,7 +39,7 @@ struct FindBox: View {
         if !asked { return have > 0 ? "Look for “\(text)” to download." : "But you can download it." }
         if !finder.error.isEmpty { return finder.error }
         if let m = AccountNote.text(finder.account) { return m }
-        if finder.current != nil || !finder.currentAlbum.isEmpty { return finder.local ? "It downloads to this iPhone." : "It downloads on the computer, then comes to this iPhone." }
+        if !finder.mineGroups.isEmpty { return (finder.local ? "It downloads to this iPhone." : "It downloads on the computer, then comes to this iPhone.") + (songs.isEmpty && albums.isEmpty ? "" : " Download more below if you like.") }
         if !songs.isEmpty || !albums.isEmpty { return finder.searched ? "But you can download it. This is the best copy:" : "Best copy so far, still looking…" }
         if !finder.searched { return finder.everything ? "Looking…" : "Looking for lossless copies…" }
         if !finder.everything && finder.lossy > 0 { return "Nobody has a lossless copy right now, but there are MP3s or similar files. Choose “Everything” to see them." }
@@ -79,11 +79,19 @@ struct FindBox: View {
                 .disabled(text.count < 2)
         } else if finder.account == "elsewhere" {
             PillButton(icon: "arrow.clockwise", title: "Connect again", primary: true) { finder.reconnect() }
-        } else if !finder.currentAlbum.isEmpty {
-            AlbumDownloadRow(songs: finder.currentAlbum)
-        } else if let d = finder.current {
-            DownloadRow(item: d)
-        } else if !songs.isEmpty || !albums.isEmpty {
+        } else {
+            found
+        }
+    }
+
+    /// What was picked stays on top, and everything that was found stays below it: download as many as you like.
+    @ViewBuilder private var found: some View {
+        ForEach(finder.mineGroups, id: \.first?.id) { g in
+            if let first = g.first {
+                if first.album.isEmpty { DownloadRow(item: first) } else { AlbumDownloadRow(songs: g) }
+            }
+        }
+        if !songs.isEmpty || !albums.isEmpty {
             if albumsFirst {
                 albumPart
                 songPart
@@ -92,7 +100,7 @@ struct FindBox: View {
                 albumPart
             }
         } else if finder.searched || !finder.error.isEmpty {
-            PillButton(icon: "arrow.clockwise", title: "Look again", primary: false) { finder.find(text) }
+            if finder.mineGroups.isEmpty { PillButton(icon: "arrow.clockwise", title: "Look again", primary: false) { finder.find(text) } }
         } else if AccountNote.text(finder.account) == nil || finder.account == "connecting" {
             ProgressView().tint(Theme.accent)
         }
@@ -132,7 +140,9 @@ struct FindBox: View {
                 Text(a.detail).font(.dm(12.5)).foregroundStyle(Theme.muted)
                 Text(a.place).font(.dm(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
             }
-            PillButton(icon: "arrow.down.circle.fill", title: "Download album", primary: primary) { finder.download(a) }
+            if let g = finder.startedGroup(a.id) { startedPill(g) } else {
+                PillButton(icon: "arrow.down.circle.fill", title: "Download album", primary: primary) { finder.download(a) }
+            }
         }
         .padding(.top, 2)
     }
@@ -144,12 +154,21 @@ struct FindBox: View {
                 Text(f.detail).font(.dm(12.5)).foregroundStyle(Theme.muted)
                 Text(f.place).font(.dm(12.5)).foregroundStyle(Theme.muted).lineLimit(1)
             }
-            HStack(spacing: 10) {
-                PillButton(icon: "opticaldisc", title: "Whole album", primary: false) { finder.downloadWhole(f) }
-                PillButton(icon: "arrow.down.circle.fill", title: "Download", primary: primary) { finder.download(f) }
+            if let g = finder.startedGroup(f.id) { startedPill(g) } else {
+                HStack(spacing: 10) {
+                    PillButton(icon: "opticaldisc", title: "Whole album", primary: false) { finder.downloadWhole(f) }
+                    PillButton(icon: "arrow.down.circle.fill", title: "Download", primary: primary) { finder.download(f) }
+                }
             }
         }
         .padding(.top, 2)
+    }
+
+    /// A found row that is already downloading says so, instead of offering it again.
+    private func startedPill(_ g: [RemoteDownload]) -> some View {
+        let done = g.allSatisfy(\.finished) && !finder.listing.contains(g.first?.album ?? "")
+        return PillLabel(icon: done ? "checkmark.circle.fill" : "arrow.down.circle", title: done ? "Downloaded" : "Downloading…", primary: false)
+            .opacity(0.8)
     }
 }
 
