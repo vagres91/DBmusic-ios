@@ -1,3 +1,3 @@
-## DB Music 4.3.3
+## DB Music 4.3.4
 
-- **Home:** the logo row works like DotBase for iPhone: it sits above the page instead of over it, so covers no longer show above it or get cut under it. Scrolling down slides it away and the page moves up to the clock; scrolling up brings it back. No band, no blur.
+- **Playing on the computer:** Up Next keeps your list when the music moves to the computer, and follows along as the computer goes from song to song. Picking a list while the computer plays shows that list too.

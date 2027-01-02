@@ -326,7 +326,12 @@ final class Player: ObservableObject {
         if remoteDevice != nil {
             // Like Spotify Connect: picking a song while the computer is playing plays it there.
             let s = min(max(start, 0), list.count - 1)
-            Task { await ComputerLink.shared.playOnComputer(Array(list[s...]) + Array(list[..<s]), position: 0) }
+            let order = Array(list[s...]) + Array(list[..<s])
+            // 4.3.4: Up Next shows the list the computer now plays.
+            original = list
+            queue = order.map { QItem(track: $0) }
+            index = 0
+            Task { await ComputerLink.shared.playOnComputer(order, position: 0) }
             return
         }
         original = list
@@ -667,8 +672,16 @@ final class Player: ObservableObject {
             avp.replaceCurrentItem(with: nil)
             avpTrackID = nil
             file = nil
-            queue = [QItem(track: track)]
-            index = 0
+            // 4.3.4: keep the list that went to the computer; just move to the song it plays now.
+            // Only a song that isn't in it starts a list of its own.
+            let key = { (t: Track) in "\(t.title.lowercased())\u{1}\(t.artist.lowercased())" }
+            if let i = queue.firstIndex(where: { $0.track.id == track.id })
+                ?? queue.firstIndex(where: { key($0.track) == key(track) }) {
+                index = i
+            } else {
+                queue = [QItem(track: track)]
+                index = 0
+            }
             lyrics = nil
             artwork = nil
             changed = true
